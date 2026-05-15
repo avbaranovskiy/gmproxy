@@ -8,53 +8,93 @@
 
 namespace fs = std::filesystem;
 
-std::string findConfigFile(const std::string& filename) {
-    fs::path currentPath = fs::current_path() / filename;
-    if (fs::exists(currentPath)) {
-        return fs::absolute(currentPath).string();
-    }
+#include <iostream>
+#include <string>
+#include <map>
+#include <fstream>
+#include <cstdlib>
+#include <cctype>
 
-    const char* homeDir = std::getenv("HOME");
-    if (homeDir != nullptr) {
-        fs::path homePath = fs::path(homeDir) / filename;
-        if (fs::exists(homePath)) {
-            return fs::absolute(homePath).string();
+typedef std::map<std::string, std::string> CONFIGURATION;
+
+// Вспомогательная функция для удаления пробелов в начале и конце строки
+std::string trim(const std::string& str) {
+    size_t first = str.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return "";
+    size_t last = str.find_last_not_of(" \t\r\n");
+    return str.substr(first, (last - first + 1));
+}
+
+static bool read_password_from_home(std::string& password) {
+    const char* home_dir = std::getenv("HOME");
+    if (!home_dir) return false;
+    
+    std::ifstream pass_file(std::string(home_dir) + "/.mailpass");
+    if (!pass_file.is_open()) return false;
+    
+    if (std::getline(pass_file, password)) {
+        while (!password.empty() && (password.back() == '\n' || password.back() == '\r')) {
+            password.pop_back();
         }
+        return true;
     }
-    return "";
+    return false;
 }
 
 CONFIGURATION loadConfig() {
     CONFIGURATION config;
-    const std::string configPath = findConfigFile("gmproxy.conf");
-
-    if(configPath.empty())
-        return config;
-
-    std::ifstream file(configPath);
+    std::string fileName = "mailgw.conf";
+    std::string finalPath = fileName;
     
-    if (!file.is_open()) 
-        return config;
-
-    std::string line;
-    while (std::getline(file, line)) {
-        line.erase(0, line.find_first_not_of(" \t\r\n"));
-        line.erase(line.find_last_not_of(" \t\r\n") + 1);
-
-        if (line.empty() || line[0] == '#') continue;
-
-        size_t delimiterPos = line.find('=');
-        if (delimiterPos != std::string::npos) {
-            std::string key = line.substr(0, delimiterPos);
-            std::string value = line.substr(delimiterPos + 1);
-
-            // Очистка ключа и значения от пробелов вокруг '='
-            key.erase(key.find_last_not_of(" \t") + 1);
-            value.erase(0, value.find_first_not_of(" \t"));
-
-            config[key] = value;
+    // 1. Проверяем файл в текущем каталоге
+    std::ifstream file(finalPath);
+    
+    // 2. Если в текущем каталоге нет, ищем в домашнем каталоге (~/)
+    if (!file.is_open()) {
+        const char* home_dir = std::getenv("HOME");
+        if (home_dir) {
+            finalPath = std::string(home_dir) + "/" + fileName;
+            file.open(finalPath);
         }
     }
+
+    // Если файл успешно открыт (неважно где), парсим его
+    if (file.is_open()) {
+        std::string line;
+        while (std::getline(file, line)) {
+            line = trim(line);
+            
+            // Пропускаем пустые строки и комментарии (#)
+            if (line.empty() || line[0] == '#') continue;
+
+            size_t delim_pos = line.find('=');
+            if (delim_pos != std::string::npos) {
+                std::string key = trim(line.substr(0, delim_pos));
+                std::string value = trim(line.substr(delim_pos + 1));
+                
+                if (!key.empty()) {
+                    config[key] = value;
+                }
+            }
+        }
+        file.close();
+        std::cout << "[INFO] Конфигурация успешно загружена из: " << finalPath << "\n";
+    } else {
+        std::cout << "[WARN] Конфигурационный файл не найден ни в текущем, ни в домашнем каталоге (" << finalPath << ").\n";
+    }
+
+    // 3. Заменяем значения переменными окружения, если они существуют
+    for (auto& [key, value] : config) {
+        const char* env_value = std::getenv(key.c_str());
+        if (env_value) {
+            value = std::string(env_value);
+            std::cout << "[INFO] Значение для ключа '" << key << "' переопределено переменной окружения.\n";
+        }
+    }
+
+    std::string passwd;
+    if (read_password_from_home (passwd))
+        config["CURLOPT_PASSWORD"] = passwd;
 
     return config;
 }

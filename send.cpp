@@ -43,16 +43,15 @@ int main(int argc, char *argv[]) {
     curl_mimepart *part;
     struct curl_slist *recipients = NULL;
     struct curl_slist *headers = NULL;
-    char  *gmproxy_password = getenv("GMPROXY_PASSWORD"),
-          *gmproxy_user = getenv("GMPROXY_USER"),
-          *gmproxy_url = getenv("GMPROXY_URL");
     CONFIGURATION config = loadConfig();
     std::map<std::string, std::string> msg_header;
     std::string msg_body;
+    std::string passwd;
+
     std::vector<std::string> files(argv + 1, argv + argc);
 
     if(config.empty()) {
-        std::cerr << "Configuration file not found" << std::endl;
+        std::cerr << "Configuration not found" << std::endl;
         return 1;
     }
 
@@ -60,15 +59,6 @@ int main(int argc, char *argv[]) {
         std::cerr << "No input files specified" << std::endl;
         return 1;
     }
-
-    if (config["CURLOPT_PASSWORD"].empty() && gmproxy_password != NULL)
-        config["CURLOPT_PASSWORD"] = std::string(gmproxy_password);
-
-    if (config["CURLOPT_USER"].empty() && gmproxy_user != NULL)
-        config["CURLOPT_USER"] = std::string(gmproxy_user);
-
-    if (config["CURLOPT_URL"].empty() && gmproxy_url != NULL)
-        config["CURLOPT_URL"] = std::string(gmproxy_url);
 
     curl = curl_easy_init();
     if(!curl) {
@@ -78,7 +68,7 @@ int main(int argc, char *argv[]) {
 
     curl_easy_setopt(curl, CURLOPT_USERNAME, config["CURLOPT_USERNAME"].c_str());
     curl_easy_setopt(curl, CURLOPT_PASSWORD, config["CURLOPT_PASSWORD"].c_str());
-    curl_easy_setopt(curl, CURLOPT_URL,      config["CURLOPT_URL"].c_str());
+    curl_easy_setopt(curl, CURLOPT_URL,      config["CURLOPT_URL_SEND"].c_str());
     curl_easy_setopt(curl, CURLOPT_USE_SSL, (long)CURLUSESSL_ALL);
 
     mime = curl_mime_init(curl);

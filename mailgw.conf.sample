@@ -1,0 +1,3 @@
+CURLOPT_USERNAME = user@mail.dom
+CURLOPT_URL_SEND = smtps://smtp.mail.dom
+CURLOPT_URL_RECV = imaps://imap.mail.dom
