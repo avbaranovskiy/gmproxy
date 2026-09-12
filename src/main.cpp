@@ -3,6 +3,7 @@
 #include <string>
 #include <concepts>
 #include <nlohmann/json.hpp>
+#include "EmailMessage.hpp"
 
 using json = nlohmann::json;
 
@@ -67,5 +68,17 @@ int main() {
 		std::cerr << "Unexpected error: " << e.what() << std::endl;
 		return 1;
 	}
+
+	std::cout << "\n[Mail Gateway] Simulating incomint SMTP DATA stream...\n";
+	std::string raw_email = 
+		"From: sender@example.com\r\n"
+		"To: receiver@example.com\r\n"
+		"Subject: Hello from mailgw pet-project\r\n"
+		"\r\n"
+		"Hi team, this is the body of our email message.\n"
+		"It is parsed zero-copy style using std::string_view!";
+
+		EmailMessage msg = EmailParser::parse(raw_email);
+		msg.dump();
 	return 0;
 }
