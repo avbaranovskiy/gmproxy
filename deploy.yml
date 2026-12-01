@@ -1,0 +1,24 @@
+- name: Deploy Mail gateway to test environment
+  hosts: localhost
+  connection: local
+  tasks:
+    - name: Ensure target directories exist
+      file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - /tmp/prod-mock/bin
+        - /tmp/prod-mock/etc
+
+    - name: Copy mgw binary
+      copy:
+        src: build/bin/mgw
+        dest: /tmp/prod-mock/bin/mgw
+        mode: '0755'
+
+    - name: Copy config.json
+      copy:
+       src: config.json
+       dest: /tmp/prod-mock/etc/config.json
+       mode: '0644'
