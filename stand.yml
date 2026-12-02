@@ -1,0 +1,81 @@
+- name: 1. Provision test container in Proxmox
+  hosts: localhost
+  connection: local
+  vars:
+    pve_host: "{{ lookup('env', 'PROXMOX_HOST') | default ('192.168.123.3', true) }}"
+    pve_token: "{{ lookup('env', 'PROXMOX_TOKEN') }}"
+    stand_id: 101
+    stand_name: "stage-gw-101"
+
+  tasks:
+    - name: Clone template 900 to test container
+      community.general.proxmox:
+        api_host: "{{ pve_host }}"
+        api_user: "root@pam"
+        api_token_id: "ansible-token"
+        api_token_secret: "{{ pve_token }}"
+        validate_certs: no
+        node: "pve"
+        vmid: "{{ stand_id }}"
+        clone: 900
+        hostname: "{{ stand_name }}"
+        storage: "local-lvm"
+        state: present
+
+    - name: Start test container
+      community.general.proxmox:
+        api_host: "{{ pve_host }}"
+        api_user: "root@pam"
+        api_token_id: "ansible-token"
+        api_token_secret: "{{ pve_token }}"
+        validate_certs: no
+        node: "pve"
+        vmid: "{{ stand_id }}"
+        hostname: "{{ stand_name }}"
+        state: started
+        
+    - name: Wait 5 seconds for DHCP IP assignment
+      pause:
+        seconds: 5
+
+    - name: Get container network info from Proxmox API
+      uri:
+        url: "https://{{ pve_host }}:8006/api2/json/nodes/pve/lxc/{{ stand_id }}/interfaces"
+        headers:
+          Authorization: "PVEAPIToken=root@pam!ansible-token={{ pve_token }}"
+        validate_certs: no
+      register: net_info
+
+    - name: Extract IPv4 address of eth0
+      set_fact:
+        stand_ip: "{{ (net_info.json.data | selectattr('name', 'equalto', 'eth0') | first).inet | split('/') | first }}"
+        
+        
+    - name: Add dynamic host to Ansible inventory
+      add_host:
+        name: "{{ stand_name }}"
+        ansible_host: "{{ stand_ip }}"
+        ansible_user: "root"
+        ansible_ssh_common_args: "-o StrictHostKeyChecking=no"
+        groups: test_stands
+
+- name: 2. Deploy deb package and run smoke test on new stand
+  hosts: test_stands
+  tasks:
+    - name: Copy mgw deb package to test stand
+      copy:
+        src: mgw_1.0.0_amd64.deb
+        dest: /tmp/mgw_1.0.0_amd64.deb
+        
+    - name: Install mgw package via apt
+      apt:
+        deb: /tmp/mgw_1.0.0_amd64.deb
+        
+    - name: Run smoke test
+      command: /usr/local/bin/mgw
+      register: smoke_out
+      failed_when: false
+      
+    - name: Show smoke test result
+      debug:
+        var: smoke_out.stdout_lines

@@ -1,0 +1,22 @@
+- name: 1. Destroy test container in Proxmox
+  hosts: localhost
+  connection: local
+  vars:
+    pve_host: "{{ lookup('env', 'PROXMOX_HOST') | default ('192.168.123.3', true) }}"
+    pve_token: "{{ lookup('env', 'PROXMOX_TOKEN') }}"
+    stand_id: 101
+    stand_name: "stage-gw-101"
+
+  tasks:
+    - name: Destroy test container
+      community.general.proxmox:
+        api_host: "{{ pve_host }}"
+        api_user: "root@pam"
+        api_token_id: "ansible-token"
+        api_token_secret: "{{ pve_token }}"
+        validate_certs: no
+        node: "pve"
+        vmid: "{{ stand_id }}"
+        hostname: "{{ stand_name }}"
+        state: absent
+        force: true
